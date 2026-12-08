@@ -116,7 +116,8 @@ header p{margin:4px 0 0;color:var(--mut);max-width:60ch}
 .board{background:var(--card);border-radius:18px;padding:18px;border:2px solid var(--line)}
 .board h2{font-size:24px;margin:0;color:var(--ink)}
 .board .st{font-size:13px;color:var(--mut);margin:2px 0 12px}
-.board ol{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.board ol{list-style:none;margin:0;padding:0 4px 0 0;display:grid;gap:6px;max-height:560px;overflow-y:auto;overscroll-behavior:contain}
+@media(max-width:900px){.board ol{max-height:420px}}
 .board li{display:grid;grid-template-columns:34px minmax(0,1fr) auto;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;background:light-dark(#f6f1ea,#2b2850)}
 .board li .r{font:800 16px Poppins,sans-serif;color:var(--mut);text-align:center}
 .board li:nth-child(1) .r{color:#d79a00}.board li:nth-child(2) .r{color:#8c94a8}.board li:nth-child(3) .r{color:#b0683a}
@@ -427,12 +428,12 @@ function hdrs(json){
   if (json) { h["Content-Type"] = "application/json"; h.Prefer = "return=minimal"; }
   return h;
 }
-let myBest = 0, rows = [];
+let myBest = 0, rows = [], jumpToMe = true;
 try { myBest = +(localStorage.getItem('br_best') || 0); } catch (e) {}
 showMyBest();
 function showMyBest(){ $('myBest').textContent = myBest ? 'Your best: ' + myBest : ''; }
 function renderBoard(){
-  const ol = $('lb'); ol.textContent = '';
+  const ol = $('lb'); ol.dataset.st = ol.scrollTop; ol.textContent = '';
   if (!rows.length) { const li = document.createElement('li'); li.className = 'empty'; li.style.cssText = 'display:block;background:none'; li.textContent = 'No scores yet. Be the first on the board!'; ol.appendChild(li); return; }
   const mine = (nick || '').trim().toLowerCase();
   rows.forEach((r, i) => {
@@ -442,16 +443,19 @@ function renderBoard(){
     const s = document.createElement('span'); s.className = 's'; s.textContent = Math.floor(+r.best || 0);
     li.append(a, n, s); ol.appendChild(li);
   });
+  const keep = ol.dataset.st ? +ol.dataset.st : 0;
+  const meRow = ol.querySelector('li.me');
+  if (meRow && jumpToMe) { ol.scrollTop = Math.max(0, meRow.offsetTop - ol.offsetTop - 60); jumpToMe = false; } else ol.scrollTop = keep;
 }
 function localBoard(){ rows = myBest ? [{ name: nick || 'You', best: myBest }] : []; renderBoard(); }
 async function loadBoard(){
   if (!online) { $('lbStatus').textContent = 'Leaderboard not set up yet: scores stay on this device.'; localBoard(); return; }
   try {
-    const r = await fetch(base + "leaderboard?select=name,best&order=best.desc&limit=20", { headers: hdrs(false) });
+    const r = await fetch(base + "leaderboard?select=name,best&order=best.desc&limit=100", { headers: hdrs(false) });
     if (!r.ok) throw new Error(r.status);
     const data = await r.json();
     rows = Array.isArray(data) ? data : [];
-    $('lbStatus').textContent = 'Live: top 20 players worldwide';
+    $('lbStatus').textContent = 'Live: top 100 players worldwide';
     renderBoard();
   } catch (e) { $('lbStatus').textContent = 'Leaderboard unreachable right now. Showing your device only.'; localBoard(); }
 }
@@ -460,6 +464,7 @@ async function submit(sc){
   showMyBest();
   if (!online) { localBoard(); $('endNote').textContent += ' (saved on this device)'; return; }
   try {
+    jumpToMe = true;
     const r = await fetch(base + "scores", { method: "POST", headers: hdrs(true), body: JSON.stringify({ name: (nick || 'Firefighter').slice(0, 16), score: sc, level: S.stage }) });
     if (!r.ok) throw new Error(r.status);
     await loadBoard();
@@ -478,9 +483,9 @@ function track(kind){
 async function loadStats(){
   if (!online) return;
   try {
-    const r = await fetch(base + "play_stats?select=visitors,rounds", { headers: hdrs(false) });
+    const r = await fetch(base + "play_stats?select=visits,rounds", { headers: hdrs(false) });
     const d = (await r.json())[0];
-    if (d) $('visits').textContent = (+d.visitors).toLocaleString() + ' visitors · ' + (+d.rounds).toLocaleString() + ' rounds played';
+    if (d) $('visits').textContent = (+d.visits).toLocaleString() + ' total visits · ' + (+d.rounds).toLocaleString() + ' rounds played';
   } catch (e) {}
 }
 track('visit');
