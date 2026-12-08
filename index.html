@@ -131,6 +131,7 @@ header p{margin:4px 0 0;color:var(--mut);max-width:60ch}
   <div class="st" id="lbStatus">Connecting to the leaderboard…</div>
   <ol id="lb"><li class="empty" style="display:block;background:none">Loading scores…</li></ol>
   <div class="mybest" id="myBest"></div>
+  <div class="mybest" id="visits"></div>
 </aside>
 </div>
 </div>
@@ -404,7 +405,7 @@ $('startForm').addEventListener('submit', e => {
   start();
 });
 $('again').onclick = start;
-function start(){ newGame(); running = true; paused = false; $('ovStart').hidden = true; $('ovEnd').hidden = true; $('ovPause').hidden = true; cv.focus?.(); }
+function start(){ track('start'); newGame(); running = true; paused = false; $('ovStart').hidden = true; $('ovEnd').hidden = true; $('ovPause').hidden = true; cv.focus?.(); }
 function end(){
   running = false;
   const sc = Math.floor(S.score);
@@ -466,8 +467,25 @@ async function submit(sc){
     if (rank >= 0) $('endNote').textContent = 'You are #' + (rank + 1) + ' on the board!';
   } catch (e) { $('endNote').textContent += ' (could not reach the leaderboard)'; }
 }
-loadBoard();
-setInterval(() => { if (!running) loadBoard(); }, 15000);
+// ---------- visitor counter ----------
+let vid = '';
+try { vid = localStorage.getItem('br_vid') || ''; if (!vid) { vid = Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('br_vid', vid); } } catch (e) { vid = 'anon-' + Math.random().toString(36).slice(2); }
+const device = /iPad|Tablet/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)) ? 'tablet' : (/Mobi|Android|iPhone/i.test(navigator.userAgent) ? 'phone' : 'computer');
+function track(kind){
+  if (!online) return;
+  fetch(base + "visits", { method: "POST", headers: hdrs(true), body: JSON.stringify({ kind, device, visitor: vid }), keepalive: true }).catch(() => {});
+}
+async function loadStats(){
+  if (!online) return;
+  try {
+    const r = await fetch(base + "play_stats?select=visitors,rounds", { headers: hdrs(false) });
+    const d = (await r.json())[0];
+    if (d) $('visits').textContent = (+d.visitors).toLocaleString() + ' visitors · ' + (+d.rounds).toLocaleString() + ' rounds played';
+  } catch (e) {}
+}
+track('visit');
+loadBoard(); loadStats();
+setInterval(() => { if (!running) { loadBoard(); loadStats(); } }, 15000);
 }
 </script>
 </body>
